@@ -1,0 +1,16 @@
+Factura #: {{ invoice.invoice_number }}
+Emitida: {{ invoice.issued_at }}
+Vencimiento: {{ invoice.due_date }}
+
+Para: {{ invoice.usuario.get_full_name|default:invoice.usuario.email }}
+
+Items:
+{% for li in invoice.line_items %}
+- {{ li.description }} x{{ li.quantity|default:1 }}: {{ li.amount|floatformat:2 }} {{ invoice.currency|upper }}
+{% endfor %}
+
+Total: {{ invoice.amount|floatformat:2 }} {{ invoice.currency|upper }}
+
+Acceder a la factura: {{ invoice.pdf_url }}
+
+Gracias por su pago.

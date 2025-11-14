@@ -1,0 +1,136 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Factura</title>
+    <style>
+      /* Base */
+      body { margin:0; padding:20px; background:#f4f6f9; -webkit-text-size-adjust:none; }
+      .email-wrap { max-width:720px; margin:0 auto; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; color:#1f2937; }
+      .card { background:#ffffff; border-radius:10px; overflow:hidden; box-shadow:0 6px 18px rgba(15,23,42,0.06); }
+      .p-24 { padding:24px; }
+      .header { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+      .brand { display:flex; align-items:center; gap:12px; }
+      .logo { width:48px; height:48px; background:#eef2ff; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; font-weight:700; color:#0b66d0 }
+      .site-name { font-weight:700; font-size:16px; }
+      .invoice-meta { text-align:right; }
+      .amount { font-size:22px; font-weight:700; color:#0b66d0; }
+      .muted { color:#6b7280; font-size:13px; }
+
+      /* Layout */
+      .grid { display:flex; gap:12px; margin-top:18px; flex-wrap:wrap; }
+      .col { flex:1; min-width:200px; }
+      .box { background:#fbfdff; border:1px solid #eef2f7; padding:12px; border-radius:8px; }
+
+      /* Items */
+      .items { width:100%; border-collapse:collapse; margin-top:18px; }
+      .items th, .items td { padding:10px 8px; font-size:13px; }
+      .items thead th { text-align:left; color:#374151; border-bottom:1px solid #e6eef7 }
+      .items tbody tr td { border-bottom:1px dashed #eef5fb }
+      .amount-right { text-align:right; }
+
+      /* Totals */
+      .totals { margin-top:12px; display:flex; justify-content:flex-end; }
+      .totals .inner { width:320px; }
+      .totals .row { display:flex; justify-content:space-between; padding:10px 8px; font-size:14px; }
+      .totals .row.total { font-weight:700; font-size:18px; border-top:1px solid #eef2f7; padding-top:14px; }
+
+      /* CTA */
+      .btn { display:inline-block; background:#0066ff; color:#ffffff; text-decoration:none; padding:12px 18px; border-radius:8px; font-weight:700; }
+
+      /* Footer */
+      .footer { font-size:12px; color:#6b7280; text-align:center; padding:16px; }
+
+      @media (max-width:520px){ .header{flex-direction:column;align-items:flex-start} .invoice-meta{text-align:left;width:100%} .totals{justify-content:flex-start} }
+    </style>
+  </head>
+  <body>
+    <div class="email-wrap">
+      <div class="card">
+        <div class="p-24">
+          <div class="header">
+            <div class="brand">
+              <div class="logo">{{ site_name|default:'MC'|slice:":2"|upper }}</div>
+              <div>
+                <div class="site-name">{{ site_name|default:'Mi Comunidad' }}</div>
+                {% if company_address %}<div class="muted">{{ company_address }}</div>{% endif %}
+              </div>
+            </div>
+
+            <div class="invoice-meta">
+              <div class="muted">Factura n.º {{ invoice.invoice_number }}</div>
+              <div class="amount">{{ invoice.amount|floatformat:2 }} {{ invoice.currency|upper }}</div>
+              <div style="margin-top:10px">
+                {% if pay_url %}
+                  <a class="btn" href="{{ pay_url }}">Pagar ahora</a>
+                {% elif invoice.pdf_url %}
+                  <a class="btn" href="{{ invoice.pdf_url }}">Ver factura (PDF)</a>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+
+          <div class="grid">
+            <div class="col">
+              <div class="box">
+                <div class="muted">Facturado a</div>
+                <div style="font-weight:700; margin-top:6px">{{ invoice.usuario.get_full_name|default:invoice.usuario.email }}</div>
+                {% if invoice.billing_address %}
+                  <div class="muted" style="margin-top:6px">{{ invoice.billing_address }}</div>
+                {% endif %}
+              </div>
+            </div>
+            <div class="col" style="flex:0 0 220px">
+              <div class="box">
+                <div class="muted">Emitida</div>
+                <div style="font-weight:700">{{ invoice.issued_at|date:"d F Y" }}</div>
+                <div class="muted" style="margin-top:8px">Vencimiento</div>
+                <div style="font-weight:700">{{ invoice.due_date }}</div>
+              </div>
+            </div>
+          </div>
+
+          <table class="items" role="presentation">
+            <thead>
+              <tr>
+                <th>Descripción</th>
+                <th style="width:90px">Cantidad</th>
+                <th style="width:110px">Precio unit.</th>
+                <th style="width:120px" class="amount-right">Importe</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for li in invoice.line_items %}
+                <tr>
+                  <td>{{ li.description }}</td>
+                  <td style="text-align:left">{{ li.quantity|default:1 }}</td>
+                  <td>{{ li.unit_amount|floatformat:2 }} {{ invoice.currency|upper }}</td>
+                  <td class="amount-right">{{ li.amount|floatformat:2 }} {{ invoice.currency|upper }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+
+          <div class="totals">
+            <div class="inner">
+              <div class="row"><div class="muted">Subtotal</div><div>{{ invoice.subtotal|default:invoice.amount|floatformat:2 }} {{ invoice.currency|upper }}</div></div>
+              {% if invoice.tax_amount %}
+                <div class="row"><div class="muted">Impuestos</div><div>{{ invoice.tax_amount|floatformat:2 }} {{ invoice.currency|upper }}</div></div>
+              {% endif %}
+              <div class="row total"><div>Total</div><div>{{ invoice.amount|floatformat:2 }} {{ invoice.currency|upper }}</div></div>
+            </div>
+          </div>
+        </div>
+        <div style="background:#fbfdff; border-top:1px solid #eef2f7; padding:12px 24px">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap">
+            <div class="muted">¿Necesitas ayuda? Contáctanos y te ayudamos con el pago.</div>
+            <div style="text-align:right"><span class="muted">Powered by Stripe</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer" style="margin-top:12px">Si necesitas soporte técnico visita <a href="https://support.stripe.com">support.stripe.com</a> o responde este correo.</div>
+    </div>
+  </body>
+</html>

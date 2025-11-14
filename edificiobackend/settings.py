@@ -14,6 +14,9 @@ from pathlib import Path
 from datetime import timedelta
 import base64
 import os
+from dotenv import load_dotenv
+
+load_dotenv()
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -28,7 +31,8 @@ SECRET_KEY = 'django-insecure-sb-&l2*xlxbr3ta&*)_3i3y3!=(26hp7%z=xa-%^hcc*#5d2pe
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = ['*']
+CORS_ALLOW_ALL_ORIGINS = True  # Permite Angular conectarse
 
 
 # Application definition
@@ -41,6 +45,10 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'apps.usuarios',
+    'apps.reservas',
+    'apps.tickets_mantenimiento',
+    'apps.comunicacion',
+    'apps.finanzas',
     "rest_framework",
     "rest_framework_simplejwt",
     'rest_framework_simplejwt.token_blacklist',
@@ -57,6 +65,7 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
+     
 ]
 
 ROOT_URLCONF = 'edificiobackend.urls'
@@ -88,7 +97,7 @@ DATABASES = {
         'ENGINE': 'django.db.backends.postgresql',
         'NAME': 'bdedificio',
         'USER': 'postgres',
-        'PASSWORD': '12345',
+        'PASSWORD': '123456',
         'HOST': 'localhost',  # o la IP/host de tu servidor PostgreSQL
         'PORT': '5432',       # puerto por defecto de PostgreSQL
     }
@@ -131,6 +140,22 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 
+# =============================================================================
+# CONFIGURACIÓN PARA ARCHIVOS MULTIMEDIA (QR CODES)
+# =============================================================================
+
+# URL para acceder a archivos multimedia
+MEDIA_URL = '/media/'
+
+# Ruta donde se guardarán los archivos multimedia
+MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
+
+# Crear carpeta para QR codes si no existe
+QR_CODES_DIR = os.path.join(MEDIA_ROOT, 'qrcodes')
+os.makedirs(QR_CODES_DIR, exist_ok=True)
+
+# =============================================================================
+
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
@@ -166,8 +191,8 @@ CORS_ALLOWED_ORIGINS = [
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
 EMAIL_HOST = 'smtp.gmail.com'  # Cambia por el servidor SMTP de tu proveedor (ejemplo: Gmail)
 EMAIL_PORT = 587
-EMAIL_HOST_USER = 'davidmachicado919@gmail.com'  # Aquí va TU correo (el que enviará los mensajes)
-EMAIL_HOST_PASSWORD = 'mzammldbfmxqsvtv'  # Contraseña de aplicación (generada por google) o del correo
+EMAIL_HOST_USER = 'innovabuilding01@gmail.com'  # Aquí va TU correo (el que enviará los mensajes)
+EMAIL_HOST_PASSWORD = 'tlfv jnlw fyax llmu'  # Contraseña de aplicación (generada por google) o del correo
 EMAIL_USE_TLS = True
 DEFAULT_FROM_EMAIL = 'noreply@edificioapp.com'  # El remitente que verán los usuarios en su bandeja
 
@@ -193,3 +218,6 @@ PASSWORD_HASHERS = [
     'django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher', # PBKDF2-SHA1  
     'django.contrib.auth.hashers.ScryptPasswordHasher',     # Scrypt
 ]
+# Stripe keys (from .env)
+STRIPE_SECRET_KEY = os.environ.get('STRIPE_SECRET_KEY', '')
+STRIPE_WEBHOOK_SECRET = os.environ.get('STRIPE_WEBHOOK_SECRET', '')

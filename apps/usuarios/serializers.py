@@ -1,9 +1,9 @@
 from rest_framework import serializers
-from .models import Persona, Usuario
+from .models import Persona, Usuario, ROLES, ROLE_DEFAULT
 from .models import AuditoriaEvento
-from .crypto import encrypt_sensitive_data, decrypt_sensitive_data  # Solo para datos sensibles
+from .crypto import encrypt_sensitive_data, decrypt_sensitive_data
 import re
-import bleach  # <-- Importa bleach para limpiar HTML
+import bleach
 
 COMMON_PASSWORDS = [
     "123456", "password", "12345678", "qwerty", "abc123", "111111", "123456789", "12345", "123123", "admin"
@@ -31,13 +31,21 @@ class PersonaSerializer(serializers.ModelSerializer):
         model = Persona
         fields = ["nombre", "apellido", "ci", "email", "sexo", "telefono", "fecha_nacimiento"]
 
+class UsuarioSerializer(serializers.ModelSerializer):
+    """Serializer para leer/actualizar usuarios (incluyendo rol)"""
+    persona = PersonaSerializer(read_only=True)
+    
+    class Meta:
+        model = Usuario
+        fields = ['id', 'username', 'email', 'rol', 'is_active', 'persona', 'is_email_verified']
+        read_only_fields = ['id', 'username', 'email', 'persona', 'is_email_verified']
+
 class RegisterSerializer(serializers.Serializer):
     persona = PersonaSerializer()
     username = serializers.CharField(max_length=150)
     password = serializers.CharField(write_only=True)
 
     def validate_password(self, value):
-        # Validación básica
         if len(value) < 8:
             raise serializers.ValidationError("La contraseña debe tener al menos 8 caracteres.")
         if not re.search(r"[A-Z]", value):
@@ -63,7 +71,6 @@ class RegisterSerializer(serializers.Serializer):
         if Usuario.objects.filter(username=data['username']).exists():
             raise serializers.ValidationError({'username': 'Ya existe un usuario con este username.'})
 
-        # Prevención de contraseñas que incluyan nombre, apellido, ci o fecha de nacimiento
         if (
             nombre.lower() in password.lower() or
             apellido.lower() in password.lower() or
@@ -84,22 +91,21 @@ class RegisterSerializer(serializers.Serializer):
         persona_data = validated_data.pop("persona")
         persona = Persona.objects.create(**persona_data)
         
-        # Generar código de verificación numérico de 6 dígitos
         verification_token = str(random.randint(100000, 999999))
-        expires_at = timezone.now() + timedelta(hours=24)  # Expira en 24 horas
+        expires_at = timezone.now() + timedelta(hours=24)
         
-        # Crear usuario usando el sistema de hash seguro
+        # Crear usuario con rol por defecto (residente)
         usuario = Usuario.objects.create_user(
             username=validated_data["username"],
             email=persona.email,
-            password=validated_data["password"],  # Se hashea automáticamente
+            password=validated_data["password"],
             persona=persona,
-            is_email_verified=False,  # Cambiar a False hasta verificar
+            is_email_verified=False,
             email_verification_token=verification_token,
             email_verification_expires=expires_at,
+            rol=ROLE_DEFAULT  # Rol por defecto: residente
         )
         
-        # Enviar correo de verificación
         self._send_verification_email(usuario)
         
         return usuario
@@ -120,6 +126,8 @@ class RegisterSerializer(serializers.Serializer):
         
         Este código expirará en 24 horas.
         
+        Tu rol asignado es: {usuario.get_rol_display()}
+        
         Si no creaste esta cuenta, puedes ignorar este correo.
         
         Saludos,
@@ -133,7 +141,7 @@ class RegisterSerializer(serializers.Serializer):
             send_mail(
                 subject,
                 message,
-                settings.DEFAULT_FROM_EMAIL,  # Usar DEFAULT_FROM_EMAIL que sí está definido
+                settings.DEFAULT_FROM_EMAIL,
                 [usuario.email],
                 fail_silently=False,
             )
@@ -142,7 +150,6 @@ class RegisterSerializer(serializers.Serializer):
             print(f"❌ ERROR enviando correo de verificación: {e}")
             print(f"📧 Email Backend: {settings.EMAIL_BACKEND}")
             print(f"📧 From Email: {settings.DEFAULT_FROM_EMAIL}")
-            # Re-raise para que se vea el error completo
             raise e
 
 class LoginSerializer(serializers.Serializer):
@@ -158,11 +165,9 @@ class LoginSerializer(serializers.Serializer):
         except Usuario.DoesNotExist:
             raise serializers.ValidationError("Usuario no encontrado")
 
-        # Verificar contraseña
         if not usuario.check_password(password):
             raise serializers.ValidationError("Contraseña incorrecta")
 
-        # NUEVA VALIDACIÓN: Verificar que el email esté verificado
         if not usuario.is_email_verified:
             raise serializers.ValidationError({
                 "email_not_verified": True,
@@ -176,8 +181,16 @@ class LoginSerializer(serializers.Serializer):
         data["usuario"] = usuario
         return data
 
+class UpdateRolSerializer(serializers.Serializer):
+    """Serializer para actualizar el rol de un usuario"""
+    rol = serializers.ChoiceField(choices=ROLES)
+    
+    def validate_rol(self, value):
+        if value not in [role[0] for role in ROLES]:
+            raise serializers.ValidationError("Rol inválido")
+        return value
+
 class AuditoriaEventoSerializer(serializers.ModelSerializer):
-    # Ejemplo: Si tienes un campo descripcion que puede contener HTML, límpialo aquí
     def validate_descripcion(self, value):
         return bleach.clean(value)
 

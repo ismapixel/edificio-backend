@@ -2,7 +2,7 @@ from rest_framework import generics, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from django.contrib.auth import authenticate
-from .serializers import RegisterSerializer, LoginSerializer, AuditoriaEventoSerializer, validar_password
+from .serializers import RegisterSerializer, LoginSerializer, AuditoriaEventoSerializer, UpdateRolSerializer, UsuarioSerializer, validar_password
 from .models import Usuario, Persona
 from .models import AuditoriaEvento
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -591,3 +591,92 @@ class ReenviarVerificacionAPIView(APIView):
         except Exception as e:
             print(f"Error enviando correo de verificación: {e}")
             pass
+ 
+# ===== NUEVAS VISTAS PARA GESTIÓN DE ROLES =====
+
+class UserProfileAPIView(APIView):
+    """Obtener perfil del usuario actual"""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request):
+        user = request.user
+        serializer = UsuarioSerializer(user)
+        return Response(serializer.data)
+
+class UserListAPIView(generics.ListAPIView):
+    """Listar todos los usuarios (solo admin)"""
+    permission_classes = [IsAuthenticated]
+    serializer_class = UsuarioSerializer
+    
+    def get_queryset(self):
+        user = self.request.user
+        # Solo admin puede ver todos los usuarios
+        if user.es_admin():
+            return Usuario.objects.all().select_related('persona')
+        else:
+            # Otros usuarios solo pueden verse a sí mismos
+            return Usuario.objects.filter(id=user.id).select_related('persona')
+
+class UpdateUserRolAPIView(APIView):
+    """Actualizar rol de usuario (solo admin)"""
+    permission_classes = [IsAuthenticated]
+    
+    def put(self, request, user_id):
+        # Verificar que el usuario que hace la petición es admin
+        if not request.user.es_admin():
+            return Response(
+                {"error": "No tienes permisos para realizar esta acción"}, 
+                status=status.HTTP_403_FORBIDDEN
+            )
+        
+        try:
+            usuario = Usuario.objects.get(id=user_id)
+        except Usuario.DoesNotExist:
+            return Response({"error": "Usuario no encontrado"}, status=404)
+        
+        serializer = UpdateRolSerializer(data=request.data)
+        if serializer.is_valid():
+            nuevo_rol = serializer.validated_data['rol']
+            rol_anterior = usuario.rol
+            
+            # Actualizar rol
+            usuario.rol = nuevo_rol
+            usuario.save()
+            
+            # Registrar en auditoría
+            ip = request.META.get('REMOTE_ADDR')
+            user_agent = request.META.get('HTTP_USER_AGENT', '')
+            AuditoriaEvento.objects.create(
+                usuario=request.user,
+                username=request.user.username,
+                evento='cambio_rol',
+                ip=ip,
+                user_agent=user_agent,
+                detalle=f'Rol cambiado de {rol_anterior} a {nuevo_rol} para usuario {usuario.username}'
+            )
+            
+            return Response({
+                "message": f"Rol actualizado exitosamente",
+                "usuario": usuario.username,
+                "rol_anterior": rol_anterior,
+                "nuevo_rol": nuevo_rol,
+                "rol_display": usuario.get_rol_display()
+            })
+        
+        return Response(serializer.errors, status=400)
+
+class MyRolAPIView(APIView):
+    """Obtener el rol del usuario actual"""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request):
+        user = request.user
+        return Response({
+            "username": user.username,
+            "rol": user.rol,
+            "rol_display": user.get_rol_display(),
+            "is_admin": user.es_admin(),
+            "is_residente": user.es_residente(),
+            "is_personal": user.es_personal(),
+            "is_junta": user.es_junta()
+        })
